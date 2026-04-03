@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Profile Review & Battle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Dark Mode Toggle -->
+    <button class="theme-toggle" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <span class="theme-icon">🌙</span>
+    </button>
+
+    <div class="container">
+        <header>
+            <div class="header-badge">Developer Analytics</div>
+            <h1>GitHub Profile<br><span class="accent-text">Review & Battle</span></h1>
+            <p>Deep-dive analytics and head-to-head comparisons for any GitHub profile</p>
+        </header>
+
+        <!-- Auth Section -->
+        <section class="auth-section card">
+            <div class="section-header">
+                <h2>🔐 Authentication</h2>
+                <span class="section-badge" id="authBadge">Unauthenticated</span>
+            </div>
+            <p class="muted-text">Add a Personal Access Token to increase rate limit from 60 → 5,000 req/hr.</p>
+            <div class="search-box">
+                <input type="password" id="githubToken" placeholder="Paste GitHub token (ghp_...)" autocomplete="off" />
+                <button onclick="saveToken()">Save Token</button>
+                <button onclick="clearToken()" class="secondary-btn">Clear</button>
+            </div>
+            <div class="auth-info-row">
+                <span id="authStatus" class="muted-text">Not authenticated</span>
+                <span id="rateLimitStatus" class="rate-limit-badge">Rate limit: unknown</span>
+            </div>
+        </section>
+
+        <!-- Leaderboard -->
+        <section class="leaderboard-section card">
+            <div class="section-header">
+                <h2>🥇 Leaderboard</h2>
+                <button onclick="clearLeaderboard()" class="danger-btn small-btn">Clear</button>
+            </div>
+            <p class="muted-text">Top profiles ranked by battle score formula.</p>
+            <div id="leaderboardList"></div>
+        </section>
+
+        <!-- Profile Review -->
+        <section class="profile-section card">
+            <div class="section-header">
+                <h2>📊 Profile Review</h2>
+            </div>
+            <div class="search-box search-with-recent">
+                <div class="search-input-wrapper">
+                    <input type="text" id="username" placeholder="Enter GitHub username…" autocomplete="off" />
+                    <div id="recentSearchesDropdown" class="recent-dropdown hidden"></div>
+                </div>
+                <button onclick="loadProfile()">Analyze Profile</button>
+            </div>
+
+            <div class="action-row" id="profileActions" style="display:none">
+                <button onclick="exportProfileAsImage()" class="secondary-btn">📸 Export Image</button>
+                <button onclick="exportProfileAsPdf()" class="secondary-btn">📄 Export PDF</button>
+                <button onclick="copyProfileLink()" class="secondary-btn">🔗 Copy Link</button>
+            </div>
+
+            <div id="profileResult" class="profile-result hidden">
+                <!-- Profile Header -->
+                <div class="profile-header">
+                    <div class="avatar-wrapper">
+                        <img id="profileAvatar" src="" alt="Profile Avatar" />
+                        <span class="tier-badge" id="tierBadge">—</span>
+                    </div>
+                    <div class="profile-info">
+                        <div class="name-row">
+                            <h3 id="profileName"></h3>
+                            <span class="login-chip" id="profileLogin"></span>
+                        </div>
+                        <p id="profileBio" class="profile-bio"></p>
+                        <div class="profile-meta" id="profileMeta"></div>
+                        <div class="completion-meter">
+                            <span class="completion-label">Profile completion</span>
+                            <div class="completion-bar"><div class="completion-fill" id="completionFill"></div></div>
+                            <span class="completion-pct" id="completionPct">0%</span>
+                        </div>
+                        <div class="profile-stats">
+                            <div class="stat-item">
+                                <span class="stat-value" id="followers">0</span>
+                                <span class="stat-label">Followers</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-value" id="following">0</span>
+                                <span class="stat-label">Following</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-value" id="publicRepos">0</span>
+                                <span class="stat-label">Repos</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-value" id="accountAge">—</span>
+                                <span class="stat-label">Yrs on GitHub</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Highlight Bar -->
+                <div class="highlights-bar" id="highlightsBar"></div>
+
+                <!-- Charts Row 1 -->
+                <div class="charts-container">
+                    <div class="chart-box">
+                        <h3>Most Used Languages</h3>
+                        <canvas id="languageChart"></canvas>
+                    </div>
+                    <div class="chart-box">
+                        <h3>Repository Statistics</h3>
+                        <canvas id="repoStatsChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Charts Row 2 -->
+                <div class="charts-container">
+                    <div class="chart-box">
+                        <h3>Activity Timeline <span class="chart-subtitle">(Last 12 months)</span></h3>
+                        <canvas id="commitTimelineChart"></canvas>
+                    </div>
+                    <div class="chart-box">
+                        <h3>Score History</h3>
+                        <canvas id="historyChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Detailed Stats -->
+                <div class="additional-stats">
+                    <h3>📈 Detailed Statistics</h3>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-icon">⭐</span>
+                            <span class="stat-number" id="totalStars">0</span>
+                            <span class="stat-text">Total Stars</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-icon">🔱</span>
+                            <span class="stat-number" id="totalForks">0</span>
+                            <span class="stat-text">Total Forks</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-icon">⚡</span>
+                            <span class="stat-number" id="totalCommits">0</span>
+                            <span class="stat-text">Recent Events</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-icon">📦</span>
+                            <span class="stat-number" id="avgRepoSize">0</span>
+                            <span class="stat-text">Avg Repo Size (KB)</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-icon">🏆</span>
+                            <span class="stat-number" id="battleScoreDisplay">0</span>
+                            <span class="stat-text">Battle Score</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-icon">🔁</span>
+                            <span class="stat-number" id="ffRatio">—</span>
+                            <span class="stat-text">Follower Ratio</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Language Insights -->
+                <div class="additional-stats">
+                    <h3>🧠 Language Insights</h3>
+                    <div id="languageInsights" class="insights-grid"></div>
+                </div>
+
+                <!-- Heatmap -->
+                <div class="additional-stats">
+                    <h3>🗓️ Contribution Heatmap</h3>
+                    <div class="heatmap-wrapper">
+                        <div id="contributionHeatmap" class="heatmap-grid"></div>
+                    </div>
+                    <div class="heatmap-legend">
+                        <span class="muted-text">Less</span>
+                        <div class="legend-cell" style="background:var(--heat-0)"></div>
+                        <div class="legend-cell" style="background:var(--heat-1)"></div>
+                        <div class="legend-cell" style="background:var(--heat-2)"></div>
+                        <div class="legend-cell" style="background:var(--heat-3)"></div>
+                        <div class="legend-cell" style="background:var(--heat-4)"></div>
+                        <span class="muted-text">More</span>
+                    </div>
+                </div>
+
+                <!-- Organizations -->
+                <div class="additional-stats">
+                    <h3>🏢 Organizations</h3>
+                    <div id="organizationList" class="org-grid"></div>
+                </div>
+
+                <!-- Top Repos -->
+                <div class="top-repos">
+                    <h3>🏆 Top Repositories</h3>
+                    <div id="topReposList"></div>
+                </div>
+
+                <!-- History -->
+                <div class="top-repos">
+                    <h3>🕒 Historical Snapshots</h3>
+                    <div id="historyList"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Battle Section -->
+        <section class="battle-section card">
+            <div class="section-header">
+                <h2>⚔️ GitHub Battle</h2>
+            </div>
+            <p class="battle-description">Compare two GitHub profiles head-to-head!</p>
+
+            <div class="battle-inputs">
+                <div class="battle-input-group">
+                    <input type="text" id="battleUser1" placeholder="Player 1 username" />
+                    <button onclick="loadBattleProfile(1)">Load Player 1</button>
+                    <div class="player-loaded-indicator" id="p1Indicator">Not loaded</div>
+                </div>
+                <div class="vs-divider">VS</div>
+                <div class="battle-input-group">
+                    <input type="text" id="battleUser2" placeholder="Player 2 username" />
+                    <button onclick="loadBattleProfile(2)">Load Player 2</button>
+                    <div class="player-loaded-indicator" id="p2Indicator">Not loaded</div>
+                </div>
+            </div>
+
+            <button class="battle-btn" onclick="startBattle()">⚔️ Start Battle!</button>
+
+            <div id="battleResult" class="battle-result hidden">
+                <div class="battle-profiles">
+                    <div class="battle-profile" id="battleProfile1">
+                        <img id="battleAvatar1" src="" alt="Player 1" />
+                        <h3 id="battleName1"></h3>
+                        <div class="battle-score" id="battleScore1">Score: 0</div>
+                        <div class="battle-tier" id="battleTier1">—</div>
+                    </div>
+                    <div class="battle-winner" id="battleWinner">
+                        <div class="winner-trophy">🏆</div>
+                        <h2 id="winnerText">Loading…</h2>
+                    </div>
+                    <div class="battle-profile" id="battleProfile2">
+                        <img id="battleAvatar2" src="" alt="Player 2" />
+                        <h3 id="battleName2"></h3>
+                        <div class="battle-score" id="battleScore2">Score: 0</div>
+                        <div class="battle-tier" id="battleTier2">—</div>
+                    </div>
+                </div>
+
+                <div class="battle-actions">
+                    <button onclick="exportBattleAsImage()" class="secondary-btn">📸 Export Battle</button>
+                    <button onclick="copyBattleResult()" class="secondary-btn">📋 Copy Results</button>
+                </div>
+
+                <div class="battle-comparison">
+                    <h3>📊 Radar Comparison</h3>
+                    <canvas id="battleChart"></canvas>
+                </div>
+
+                <div class="battle-details">
+                    <h3>Detailed Breakdown</h3>
+                    <table class="comparison-table">
+                        <thead>
+                            <tr>
+                                <th>Metric</th>
+                                <th id="player1Header">Player 1</th>
+                                <th id="player2Header">Player 2</th>
+                            </tr>
+                        </thead>
+                        <tbody id="comparisonTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <footer>
+        <p>Built with ❤️ using GitHub API &nbsp;|&nbsp; <kbd>Enter</kbd> to search &nbsp;|&nbsp; Data fetched in real-time</p>
+    </footer>
+
+    <div id="loadingSpinner" class="loading-spinner hidden">
+        <div class="spinner-content">
+            <div class="spinner"></div>
+            <p id="loadingText">Fetching data…</p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
